@@ -1,0 +1,114 @@
+EEE 497 - Lab 05
+Clean an FM station of an interferer, live
+
+In the room, near 868 MHz:
+- A small FM station plays a voice, over and over.
+- An interferer sends one carrier, much stronger than the station, that sweeps back
+  and forth across the whole station, about once a second.
+
+With the interferer on, the voice is gone. Your job is to bring it back, live,
+with the adaptive notch of Lecture 9, running on the samples of your own dongle
+as they come in.
+
+Setup:
+- Your dongle, with the telescopic dipole of the kit, each arm pulled out to about
+  8 cm, standing vertical (as in Lab 4).
+- Python with numpy and matplotlib, and rtl_sdr working as in the waterfall test.
+  For sound while it runs: pip install sounddevice. Without it, Linux plays the
+  sound through aplay; on other systems you hear the saved WAV files afterwards.
+- Headphones.
+- Run the commands below in a terminal (python3 on Ubuntu). On Windows, if
+  rtl_sdr.exe is not on the PATH, add --rtl-sdr and its full path to every command.
+
+Files:
+
+    anf_student.py    notch_block(), the function you write
+    live_anf.py       the program you run. Its first lines list what it can do.
+    rtl_stream.py     the streaming and the radio around your notch: it shifts the
+                      station to 0 Hz, filters, hands you blocks of 0.1 s, and turns
+                      your output into audio. No need to change it. Its first lines
+                      say how.
+    lab5_config.py    the settings
+    play_iq.py        plays a recording in place of the dongle (see below)
+
+Every live and run saves into captures/: the audio without the notch (_in.wav),
+the audio with it (_out.wav), the numbers (.npz), and for run a plot (.png).
+
+The numbers live_anf.py prints:
+
+    suppression        how much weaker the interferer is at the output than at
+                       the input, measured every 2.5 ms where it is, in dB
+    station kept       the output against the input, over the station away from
+                       the interferer. 0 dB is all of it
+    notch minus interferer
+                       where your notch is, from z0, against where the
+                       interferer is measured, in Hz
+
+Steps:
+
+1. python live_anf.py scan
+   Every second it prints S, the station's frequency at the dongle's baseband,
+   and where the interferer is from S. The clip column is the share of samples
+   at the dongle's limit, counted from the start: it must stay under 0.1 %.
+   If it does not, Ctrl-C and start scan again with a lower gain: --gain 30,
+   then 20, then 10, until it does. Then go one step lower still: near the edge
+   one step can take it from 0 to 10 %, and the level moves when people walk
+   about. Never --gain 0 (rtl_sdr takes 0 as automatic gain). Use the same
+   --gain, and your S as --station-hz S, in every command below.
+
+2. python live_anf.py live --station-hz S --off --record 30
+   No notch: this is the station as it is. Listen. The middle plot shows where
+   the interferer is over the last 10 s. Close the window after 30 s. It saves a
+   recording of what the dongle gave you, captures/recording_....npz: keep it,
+   you need it in 6.
+
+3. Measure the interferer from the .npz that step 2 saved (its tone_hz and t, one
+   value every 2.5 ms): its lowest and highest frequency from S, how long it
+   takes to go up and down, and how fast it moves in Hz/s. Plot it.
+
+4. The fixed notch: python live_anf.py live --station-hz S --fixed-hz F
+   with F the middle of the interferer's range from 3. This is the notch of
+   Lecture 9 with z0 fixed (the program sets MU to 0). The pole radius is 0.99
+   throughout this lab (RHO in lab5_config.py, imported at the top of
+   anf_student.py), as in HW5. Write notch_block() before this step: the fixed
+   notch runs your function too. Listen, and note the numbers it prints when you
+   close the window.
+
+5. Write notch_block() in anf_student.py: the adaptive notch of Lecture 9, the
+   three lines per sample, as in HW5. Write the filter and its update yourself,
+   with no library adaptive filter. One block at a time, it has to give the same
+   output as one long run would: what the next block needs, it finds in state
+   (z0 and r[n-1]). The step size is MU, at the top of anf_student.py. It starts
+   at 0, where z0 never moves: give it a value first (6 finds the right one).
+   Then:
+       python live_anf.py live --station-hz S
+   Press b in the window to hear the station without your notch, and b again to
+   hear it with your notch.
+
+6. The step size. Only a range of MU gives a clear voice. Find it: the
+   smallest and the largest MU that still give a clear voice, each to within a
+   factor of 2. For each MU, set it in anf_student.py, try it live, then run it
+   on your recording from 2, so that every one sees the same input:
+       python live_anf.py run --replay captures/recording_....npz
+   The files it saves have MU in their names. Report the numbers for every MU
+   you tried, and how each one sounds. Say which one you keep, and why. For a
+   MU below the range, compare the lag of your notch behind the interferer with
+   the formula of Lecture 9; for one above it, say what the notch does instead
+   (the plot shows it).
+
+7. For the step size you keep: the plot of the notch frequency, from z0, next to
+   the interferer measured, against time (run makes it).
+
+If your dongle does not work on your laptop, you will get a recording of the
+room. Everything above runs on it, with no dongle:
+
+    python live_anf.py live --replay FILE.npz
+    python live_anf.py run --replay FILE.npz
+
+The deliverables are:
+
+- the whole folder, zipped, with your captures/
+- the table of the fixed notch and the step sizes, with the range you found
+- the plot from 7
+- the WAVs, without and with your notch, for the step size you keep
+- a lab report

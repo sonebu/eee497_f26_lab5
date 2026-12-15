@@ -17,10 +17,8 @@
 # Speaker   The audio, played as it comes.
 
 import collections
-import importlib.util
 import os
 import subprocess
-import sys
 import threading
 import time
 import wave
@@ -32,41 +30,24 @@ import lab5_config as cfg
 SUB_N = cfg.BLOCK_N // 40          # the interferer is measured every 2.5 ms (it moves fast)
 
 
-def load(path):
-    """anf_student.py, or another file with notch_block() and MU (--solution)."""
-    spec = importlib.util.spec_from_file_location("solution", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    if not hasattr(module, "MU"):
-        raise SystemExit(f"{path} has no MU: put the step size at its top, e.g. MU = 1e-3")
-    return module
-
-
 # ------------------------------------------------------------------ the dongle
 
 class Dongle:
-    def __init__(self, device, gain_db, record_s=0):
+    def __init__(self, gain_db):
         if gain_db <= 0:
-            raise SystemExit("--gain 0 is the automatic gain in rtl_sdr: give 1 or more")
+            raise SystemExit("GAIN_DB 0 is the automatic gain in rtl_sdr: give 1 or more")
         self.fs = cfg.FS_RX
         self.n_ring = 4 * self.fs                        # the last 4 s
         self.ring = np.zeros(2 * self.n_ring, np.uint8)  # I, Q, I, Q, ... as rtl_sdr writes them
         self.count = 0                                   # samples received so far
         self.next = None                                 # where next_block() reads
-        self.jumps = 0                                   # times it fell more than the ring behind
         self.clipped = self.received = 0
         self.log = collections.deque(maxlen=20)          # what rtl_sdr prints
-        self.record = []                                 # raw bytes kept for --record
-        self.record_left = 2 * int(record_s * self.fs)
-        cmd = [cfg.RTL_SDR, "-d", str(device), "-f", str(cfg.RTL_CENTER_HZ),
-               "-s", str(self.fs), "-g", str(gain_db), "-"]
-        if cfg.REPLAY:                                  # a recording, played by play_iq.py
-            here = os.path.dirname(os.path.abspath(__file__))
-            cmd = [sys.executable, os.path.join(here, "play_iq.py"), cfg.REPLAY]
+        cmd = [cfg.RTL_SDR, "-f", str(cfg.RTL_CENTER_HZ), "-s", str(self.fs), "-g", str(gain_db), "-"]
         try:
             self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         except OSError as e:
-            raise SystemExit(f"could not start {cfg.RTL_SDR} ({e}). Give its path with --rtl-sdr.")
+            raise SystemExit(f"could not start {cfg.RTL_SDR} ({e}). Set its path in lab5_config.py (RTL_SDR).")
         threading.Thread(target=self._read, daemon=True).start()
         threading.Thread(target=lambda: [self.log.append(line.decode(errors="replace").strip())
                                          for line in self.proc.stderr], daemon=True).start()
@@ -74,11 +55,11 @@ class Dongle:
         while self.count < self.fs:                     # wait for the first second
             if time.monotonic() - t0 > 5:
                 self.stop()
-                raise SystemExit(f"dongle {device}: no samples. rtl_sdr said:\n    " + "\n    ".join(self.log))
+                raise SystemExit("the dongle gives no samples. rtl_sdr said:\n    " + "\n    ".join(self.log))
             time.sleep(0.1)
 
     def _read(self):
-        text_mode = os.name == "nt" and not cfg.REPLAY
+        text_mode = os.name == "nt"
         cr = odd = b""
         while True:
             chunk = os.read(self.proc.stdout.fileno(), 1 << 16)
@@ -108,9 +89,6 @@ class Dongle:
         self.clipped += np.count_nonzero((a == 0) | (a == 255))
         self.received += len(a)
         self.count += len(a) // 2
-        if self.record_left > 0:
-            self.record.append(a[:self.record_left].copy())
-            self.record_left -= len(self.record[-1])
 
     def get(self, start, n):
         """n complex samples from index start, or None if they are not in the ring."""
@@ -127,7 +105,6 @@ class Dongle:
             self.next = self.count - n
         x = self.get(self.next, n)
         if x is None and self.next + n <= self.count:
-            self.jumps += 1
             self.next = self.count - n
             x = self.get(self.next, n)
         if x is not None:
@@ -145,13 +122,6 @@ class Dongle:
 
     def stop(self):
         self.proc.terminate()
-
-    def save_recording(self, station_hz):
-        os.makedirs(CAPTURES, exist_ok=True)
-        path = os.path.join(CAPTURES, time.strftime("recording_%H%M%S.npz"))
-        np.savez(path, raw=np.concatenate(self.record), station_hz=station_hz,
-                 center_hz=cfg.RTL_CENTER_HZ, fs=cfg.FS_RX)
-        return path
 
 
 def raw_to_iq(raw):
@@ -425,14 +395,11 @@ def write_wav(path, a):
         w.writeframes((32000 * a).astype("<i2").tobytes())
 
 
-def save(name, rx, meter, mu, fixed_hz, off):
-    """The audio without and with the notch as WAVs, and the measurements as .npz.
-    Returns the path without its ending."""
+def save(name, rx):
+    """The audio without and with the notch, as WAVs in captures/. Returns the path
+    without its ending."""
     os.makedirs(CAPTURES, exist_ok=True)
-    base = os.path.join(CAPTURES, name)
+    base = os.path.join(CAPTURES, name + time.strftime("_%H%M%S"))
     write_wav(base + "_in.wav", rx.audio_in)
     write_wav(base + "_out.wav", rx.audio_out)
-    np.savez(base + ".npz", t=meter.t, tone_hz=meter.tone_hz, notch_hz=meter.notch_hz,
-             suppression_db=meter.supp_db, kept_db=meter.kept_db, mu=mu, rho=cfg.RHO,
-             fixed_hz=np.nan if fixed_hz is None else fixed_hz, off=off)
     return base

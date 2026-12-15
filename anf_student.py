@@ -13,7 +13,7 @@ import numpy as np
 
 from lab5_config import RHO     # the pole radius, 0.99, fixed for this lab
 
-MU = 0.0                        # the step size: yours to choose (step 6). 0: z0 never moves
+MU = 0.0                        # the step size: yours to choose. 0: z0 never moves
 
 
 def notch_block(x, state):
@@ -23,15 +23,13 @@ def notch_block(x, state):
             BLOCK_N (12 800) of them. The station is at 0 Hz; the interferer
             is somewhere inside it.
     state   a dict. The program fills it once, before the first block:
-              state["z0"]      the zero. It starts at 0 for the adaptive notch,
-                               and at exp(j 2 pi f / fs) for the fixed one
+              state["z0"]      the zero, 0 at the start
               state["r_prev"]  the last internal sample r[n-1], 0 at the start
             The same dict comes back with the next block: whatever you leave in
             it is what the next block starts from.
 
     Use MU and RHO from above. In the division of the update, add 1e-6 to
-    |r[n-1]|^2, as in HW5: r[n-1] is 0 at the very first sample. For the fixed
-    notch (--fixed-hz) the program sets MU to 0, so z0 stays where it was put.
+    |r[n-1]|^2, as in HW5: r[n-1] is 0 at the very first sample.
 
     Return (y, z0s):
       y     the output, one complex sample per sample of x

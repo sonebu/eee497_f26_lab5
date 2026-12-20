@@ -16,6 +16,10 @@
 STATION_HZ = 200_000        # S: the station's frequency at the dongle's baseband
 GAIN_DB = 40.0              # the dongle gain: lower it until scan shows clip under 0.1 %
 
+# For the report: a recording from the room, played in place of the dongle by live.
+# It knows its own S. Example: RECORDING = "room_1220_60s.npz". None: the dongle.
+RECORDING = None
+
 import sys
 import time
 
@@ -46,8 +50,13 @@ def scan():
 def live():
     import matplotlib.pyplot as plt
 
-    dongle = rtl_stream.Dongle(GAIN_DB)
-    rx, meter, speaker = rtl_stream.Receiver(STATION_HZ), rtl_stream.Meter(), rtl_stream.Speaker()
+    if RECORDING:
+        dongle = rtl_stream.Recording(RECORDING)
+        rx = rtl_stream.Receiver(dongle.station_hz)
+    else:
+        dongle = rtl_stream.Dongle(GAIN_DB)
+        rx = rtl_stream.Receiver(STATION_HZ)
+    meter, speaker = rtl_stream.Meter(), rtl_stream.Speaker()
     state = {"z0": 0j, "r_prev": 0j}    # what notch_block() starts from
     bypass = [False]                    # b switches it
 

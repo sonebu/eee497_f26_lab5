@@ -32,4 +32,8 @@ Files:
    and find the step sizes that give a clear voice: too small and the notch lags
    the interferer, too large and it jitters. The middle plot shows both.
 
+For the report, at home: put the room recording (room_1220_60s.npz, on Moodle)
+in this folder and set RECORDING = "room_1220_60s.npz" at the top of live_anf.py.
+python live_anf.py live then plays it in place of the dongle, through your notch.
+
 Hand in your complete folder zipped, on Moodle. Report deadline TBA.

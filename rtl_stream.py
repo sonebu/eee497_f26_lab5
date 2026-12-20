@@ -124,6 +124,32 @@ class Dongle:
         self.proc.terminate()
 
 
+class Recording:
+    """A recording from the room (.npz), played in place of the dongle, at the
+    dongle's pace, over and over. It knows its own S (station_hz)."""
+
+    def __init__(self, path):
+        d = np.load(path)
+        self.x, self.station_hz = raw_to_iq(d["raw"]), float(d["station_hz"])
+        self.next, self.t0 = 0, time.monotonic()
+
+    def next_block(self, n):
+        if time.monotonic() - self.t0 < (self.next + n) / cfg.FS_RX:
+            return None                         # not its time yet
+        i = self.next % (len(self.x) // n * n)
+        self.next += n
+        return self.x[i:i + n]
+
+    def behind_s(self):
+        return 0.0
+
+    def clip_percent(self):
+        return 0.0
+
+    def stop(self):
+        pass
+
+
 def raw_to_iq(raw):
     """rtl_sdr bytes (I, Q, I, Q, ...) to complex samples."""
     raw = raw.astype(np.float32) - 127.5
